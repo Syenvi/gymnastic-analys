@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deteksi Gerakan Senam - Pose Comparison</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&family=Manrope:wght@400;500;600;700&display=swap");
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      :root {
+        --primary: #ff6b35;
+        --secondary: #f7931e;
+        --accent: #c1121f;
+        --dark: #1a1a2e;
+        --light: #ffffff;
+        --gray: #94a3b8;
+        --success: #10b981;
+        --warning: #f59e0b;
+        --error: #ef4444;
+        --bg-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      }
+
+      body {
+        font-family: "Manrope", sans-serif;
+        background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+        color: var(--light);
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+
+      .container {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+
+      header {
+        text-align: center;
+        padding: 40px 20px;
+        background: rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(10px);
+        border-radius: 20px;
+        margin-bottom: 40px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      h1 {
+        font-family: "Outfit", sans-serif;
+        font-size: 3.5em;
+        font-weight: 800;
+        background: linear-gradient(135deg, #ff6b35, #f7931e, #ffd700);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin-bottom: 10px;
+        letter-spacing: -2px;
+      }
+
+      .subtitle {
+        font-size: 1.2em;
+        color: var(--gray);
+        font-weight: 400;
+      }
+
+      .step-indicator {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+        margin-bottom: 40px;
+        flex-wrap: wrap;
+      }
+
+      .step {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 15px 30px;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 50px;
+        border: 2px solid transparent;
+        transition: all 0.3s ease;
+      }
+
+      .step.active {
+        background: linear-gradient(135deg, #ff6b35, #f7931e);
+        border-color: var(--secondary);
+        box-shadow: 0 10px 30px rgba(255, 107, 53, 0.3);
+      }
+
+      .step.completed {
+        background: rgba(16, 185, 129, 0.2);
+        border-color: var(--success);
+      }
+
+      .step-number {
+        width: 35px;
+        height: 35px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 1.1em;
+      }
+
+      .step.active .step-number {
+        background: white;
+        color: var(--primary);
+      }
+
+      .step.completed .step-number {
+        background: var(--success);
+        color: white;
+      }
+
+      .upload-section {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        gap: 30px;
+        margin-bottom: 40px;
+      }
+
+      .upload-card {
+        background: rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(10px);
+        border-radius: 20px;
+        padding: 40px;
+        border: 2px dashed rgba(255, 255, 255, 0.2);
+        transition: all 0.3s ease;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .upload-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(
+          135deg,
+          rgba(255, 107, 53, 0.1),
+          rgba(247, 147, 30, 0.1)
+        );
+        opacity: 0;
+        transition: opacity 0.3s ease;
+      }
+
+      .upload-card:hover::before {
+        opacity: 1;
+      }
+
+      .upload-card:hover {
+        border-color: var(--primary);
+        transform: translateY(-5px);
+        box-shadow: 0 20px 40px rgba(255, 107, 53, 0.2);
+      }
+
+      .upload-card h3 {
+        font-family: "Outfit", sans-serif;
+        font-size: 1.8em;
+        margin-bottom: 15px;
+        color: var(--secondary);
+      }
+
+      .upload-area {
+        position: relative;
+        margin: 20px 0;
+      }
+
+      .file-input {
+        display: none;
+      }
+
+      .upload-btn {
+        display: inline-block;
+        padding: 15px 40px;
+        background: linear-gradient(135deg, #ff6b35, #f7931e);
+        color: white;
+        border: none;
+        border-radius: 50px;
+        font-size: 1.1em;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 5px 15px rgba(255, 107, 53, 0.3);
+      }
+
+      .upload-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(255, 107, 53, 0.4);
+      }
+
+      .video-preview {
+        margin-top: 20px;
+        border-radius: 15px;
+        overflow: hidden;
+        position: relative;
+        background: rgba(0, 0, 0, 0.3);
+      }
+
+      .video-preview video {
+        width: 100%;
+        display: block;
+        border-radius: 15px;
+      }
+
+      .video-info {
+        margin-top: 15px;
+        padding: 15px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        font-size: 0.9em;
+      }
+
+      .comparison-section {
+        display: none;
+        margin-top: 40px;
+      }
+
+      .comparison-section.active {
+        display: block;
+      }
+
+      .video-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+        gap: 30px;
+        margin-bottom: 30px;
+      }
+
+      .video-container {
+        position: relative;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 20px;
+        padding: 20px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .video-container h3 {
+        font-family: "Outfit", sans-serif;
+        font-size: 1.5em;
+        margin-bottom: 15px;
+        color: var(--secondary);
+      }
+
+      canvas {
+        width: 100%;
+        border-radius: 15px;
+        background: #000;
+      }
+
+      .controls {
+        display: flex;
+        gap: 15px;
+        margin-top: 20px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      .btn {
+        padding: 12px 30px;
+        border: none;
+        border-radius: 50px;
+        font-size: 1em;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-family: "Manrope", sans-serif;
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, #ff6b35, #f7931e);
+        color: white;
+        box-shadow: 0 5px 15px rgba(255, 107, 53, 0.3);
+      }
+
+      .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(255, 107, 53, 0.4);
+      }
+
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+      }
+
+      .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.2);
+      }
+
+      .results-panel {
+        background: rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(10px);
+        border-radius: 20px;
+        padding: 30px;
+        margin-top: 30px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .results-panel h3 {
+        font-family: "Outfit", sans-serif;
+        font-size: 2em;
+        margin-bottom: 20px;
+        color: var(--secondary);
+      }
+
+      .score-card {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+      }
+
+      .score-item {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 25px;
+        border-radius: 15px;
+        text-align: center;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .score-value {
+        font-size: 3em;
+        font-weight: 800;
+        font-family: "Outfit", sans-serif;
+        margin: 10px 0;
+      }
+
+      .score-value.good {
+        color: var(--success);
+      }
+
+      .score-value.warning {
+        color: var(--warning);
+      }
+
+      .score-value.error {
+        color: var(--error);
+      }
+
+      .score-label {
+        font-size: 0.9em;
+        color: var(--gray);
+        text-transform: uppercase;
+        letter-spacing: 1px;
+      }
+
+      .error-list {
+        background: rgba(239, 68, 68, 0.1);
+        border-left: 4px solid var(--error);
+        padding: 20px;
+        border-radius: 10px;
+        margin-top: 20px;
+      }
+
+      .error-list h4 {
+        font-family: "Outfit", sans-serif;
+        font-size: 1.3em;
+        margin-bottom: 15px;
+        color: var(--error);
+      }
+
+      .error-item {
+        padding: 15px;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 8px;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+      }
+
+      .error-timestamp {
+        background: var(--error);
+        color: white;
+        padding: 5px 15px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 0.9em;
+        white-space: nowrap;
+      }
+
+      .error-description {
+        flex: 1;
+      }
+
+      .progress-bar {
+        width: 100%;
+        height: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        overflow: hidden;
+        margin-top: 10px;
+      }
+
+      .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #ff6b35, #f7931e);
+        border-radius: 10px;
+        transition: width 0.3s ease;
+      }
+
+      .webcam-section {
+        display: none;
+      }
+
+      .webcam-section.active {
+        display: block;
+      }
+
+      .status-badge {
+        display: inline-block;
+        padding: 8px 20px;
+        border-radius: 20px;
+        font-size: 0.9em;
+        font-weight: 600;
+        margin-top: 10px;
+      }
+
+      .status-badge.recording {
+        background: var(--error);
+        color: white;
+        animation: pulse 1.5s infinite;
+      }
+
+      .status-badge.ready {
+        background: var(--success);
+        color: white;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.6;
+        }
+      }
+
+      .hidden {
+        display: none;
+      }
+
+      @media (max-width: 768px) {
+        h1 {
+          font-size: 2.5em;
+        }
+
+        .upload-section,
+        .video-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .step-indicator {
+          flex-direction: column;
+          align-items: stretch;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>🏃‍♂️ Deteksi Gerakan Senam</h1>
+        <p class="subtitle">
+          Analisis pose dengan AI untuk gerakan senam yang sempurna
+        </p>
+      </header>
+
+      <!-- Step Indicator -->
+      <div class="step-indicator">
+        <div class="step active" id="step1">
+          <div class="step-number">1</div>
+          <span>Upload Video Referensi</span>
+        </div>
+        <div class="step" id="step2">
+          <div class="step-number">2</div>
+          <span>Rekam Gerakan Anda</span>
+        </div>
+        <div class="step" id="step3">
+          <div class="step-number">3</div>
+          <span>Lihat Hasil Analisis</span>
+        </div>
+      </div>
+
+      <!-- Upload Section -->
+      <div class="upload-section" id="uploadSection">
+        <div class="upload-card">
+          <h3>📹 Video Referensi</h3>
+          <p style="color: var(--gray); margin-bottom: 20px">
+            Upload video gerakan senam yang benar sebagai referensi
+          </p>
+          <div class="upload-area">
+            <input
+              type="file"
+              id="referenceVideo"
+              class="file-input"
+              accept="video/*"
+            />
+            <label for="referenceVideo" class="upload-btn"
+              >Pilih Video Referensi</label
+            >
+          </div>
+          <div id="referencePreview"></div>
+        </div>
+
+        <div class="upload-card">
+          <h3>🎥 Rekam Gerakan Anda</h3>
+          <p style="color: var(--gray); margin-bottom: 20px">
+            Gunakan webcam untuk merekam gerakan senam Anda
+          </p>
+          <div class="upload-area">
+            <button class="upload-btn" id="startWebcamBtn" disabled>
+              Mulai Webcam
+            </button>
+          </div>
+          <p style="color: var(--warning); font-size: 0.9em; margin-top: 10px">
+            ⚠️ Upload video referensi terlebih dahulu
+          </p>
+        </div>
+      </div>
+
+      <!-- Webcam Recording Section -->
+      <div class="webcam-section" id="webcamSection">
+        <div class="video-container">
+          <h3>🎥 Kamera Anda</h3>
+          <video id="webcam" autoplay playsinline></video>
+          <canvas id="webcamCanvas"></canvas>
+          <div class="controls">
+            <button class="btn btn-primary" id="startRecordBtn">
+              🔴 Mulai Rekam
+            </button>
+            <button class="btn btn-secondary" id="stopRecordBtn" disabled>
+              ⏹️ Stop Rekam
+            </button>
+            <button class="btn btn-secondary" id="closeWebcamBtn">
+              ✖️ Tutup Kamera
+            </button>
+          </div>
+          <div id="recordingStatus"></div>
+        </div>
+      </div>
+
+      <!-- Comparison Section -->
+      <div class="comparison-section" id="comparisonSection">
+        <div class="video-grid">
+          <div class="video-container">
+            <h3>📹 Video Referensi</h3>
+            <canvas id="referenceCanvas"></canvas>
+            <div class="controls">
+              <button class="btn btn-primary" id="analyzeBtn">
+                🔍 Mulai Analisis
+              </button>
+            </div>
+          </div>
+
+          <div class="video-container">
+            <h3>🎥 Video Anda</h3>
+            <canvas id="userCanvas"></canvas>
+          </div>
+        </div>
+
+        <!-- Results Panel -->
+        <div class="results-panel" id="resultsPanel" style="display: none">
+          <h3>📊 Hasil Analisis</h3>
+
+          <div class="score-card">
+            <div class="score-item">
+              <div class="score-label">Akurasi Keseluruhan</div>
+              <div class="score-value good" id="overallScore">0%</div>
+              <div class="progress-bar">
+                <div
+                  class="progress-fill"
+                  id="overallProgress"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+
+            <div class="score-item">
+              <div class="score-label">Pose Benar</div>
+              <div class="score-value good" id="correctPoses">0</div>
+            </div>
+
+            <div class="score-item">
+              <div class="score-label">Pose Salah</div>
+              <div class="score-value error" id="incorrectPoses">0</div>
+            </div>
+          </div>
+
+          <div class="error-list" id="errorList">
+            <h4>⚠️ Bagian yang Perlu Diperbaiki</h4>
+            <div id="errorItems"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Global variables
+      let referenceVideoFile = null;
+      let userVideoBlob = null;
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let webcamStream = null;
+
+      let pose = null;
+      let referencePoses = [];
+      let userPoses = [];
+
+      // Elements
+      const referenceVideoInput = document.getElementById("referenceVideo");
+      const startWebcamBtn = document.getElementById("startWebcamBtn");
+      const webcamSection = document.getElementById("webcamSection");
+      const webcam = document.getElementById("webcam");
+      const startRecordBtn = document.getElementById("startRecordBtn");
+      const stopRecordBtn = document.getElementById("stopRecordBtn");
+      const closeWebcamBtn = document.getElementById("closeWebcamBtn");
+      const comparisonSection = document.getElementById("comparisonSection");
+      const analyzeBtn = document.getElementById("analyzeBtn");
+      const resultsPanel = document.getElementById("resultsPanel");
+
+      // Initialize MediaPipe Pose
+      function initializePose() {
+        pose = new Pose({
+          locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`;
+          },
+        });
+
+        pose.setOptions({
+          modelComplexity: 1,
+          smoothLandmarks: true,
+          enableSegmentation: false,
+          smoothSegmentation: false,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+      }
+
+      // Handle reference video upload
+      referenceVideoInput.addEventListener("change", async (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          referenceVideoFile = file;
+
+          // Show preview
+          const preview = document.getElementById("referencePreview");
+          preview.innerHTML = `
+                    <div class="video-preview">
+                        <video src="${URL.createObjectURL(
+                          file
+                        )}" controls></video>
+                    </div>
+                    <div class="video-info">
+                        <strong>✅ Video berhasil diupload:</strong> ${
+                          file.name
+                        }
+                    </div>
+                `;
+
+          // Enable webcam button
+          startWebcamBtn.disabled = false;
+          startWebcamBtn.nextElementSibling.style.display = "none";
+
+          // Update steps
+          updateSteps(1);
+        }
+      });
+
+      // Start webcam
+      startWebcamBtn.addEventListener("click", async () => {
+        try {
+          webcamStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 1280, height: 720 },
+            audio: false,
+          });
+
+          webcam.srcObject = webcamStream;
+          webcamSection.classList.add("active");
+
+          // Scroll to webcam section
+          webcamSection.scrollIntoView({ behavior: "smooth" });
+
+          updateSteps(2);
+        } catch (error) {
+          alert("Tidak dapat mengakses webcam: " + error.message);
+        }
+      });
+
+      // Start recording
+      startRecordBtn.addEventListener("click", () => {
+        recordedChunks = [];
+
+        mediaRecorder = new MediaRecorder(webcamStream, {
+          mimeType: "video/webm;codecs=vp9",
+        });
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) {
+            recordedChunks.push(event.data);
+          }
+        };
+
+        mediaRecorder.onstop = () => {
+          userVideoBlob = new Blob(recordedChunks, { type: "video/webm" });
+
+          // Show comparison section
+          comparisonSection.classList.add("active");
+          comparisonSection.scrollIntoView({ behavior: "smooth" });
+
+          updateSteps(3);
+        };
+
+        mediaRecorder.start();
+        startRecordBtn.disabled = true;
+        stopRecordBtn.disabled = false;
+
+        document.getElementById("recordingStatus").innerHTML = `
+                <span class="status-badge recording">🔴 MEREKAM...</span>
+            `;
+      });
+
+      // Stop recording
+      stopRecordBtn.addEventListener("click", () => {
+        mediaRecorder.stop();
+        startRecordBtn.disabled = false;
+        stopRecordBtn.disabled = true;
+
+        document.getElementById("recordingStatus").innerHTML = `
+                <span class="status-badge ready">✅ Rekaman Selesai</span>
+            `;
+      });
+
+      // Close webcam
+      closeWebcamBtn.addEventListener("click", () => {
+        if (webcamStream) {
+          webcamStream.getTracks().forEach((track) => track.stop());
+        }
+        webcamSection.classList.remove("active");
+      });
+
+      // Analyze videos
+      analyzeBtn.addEventListener("click", async () => {
+        if (!referenceVideoFile || !userVideoBlob) {
+          alert("Pastikan kedua video sudah tersedia!");
+          return;
+        }
+
+        analyzeBtn.disabled = true;
+        analyzeBtn.textContent = "⏳ Menganalisis...";
+
+        initializePose();
+
+        // Process reference video
+        await processVideo(referenceVideoFile, "referenceCanvas", true);
+
+        // Process user video
+        await processVideo(userVideoBlob, "userCanvas", false);
+
+        // Compare and show results
+        compareAndShowResults();
+
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = "🔍 Analisis Ulang";
+      });
+
+      // Process video with pose detection
+      async function processVideo(videoSource, canvasId, isReference) {
+        return new Promise((resolve) => {
+          const video = document.createElement("video");
+          video.src = URL.createObjectURL(videoSource);
+          video.muted = true;
+
+          const canvas = document.getElementById(canvasId);
+          const ctx = canvas.getContext("2d");
+
+          const poses = isReference ? referencePoses : userPoses;
+          poses.length = 0; // Clear previous data
+
+          video.onloadedmetadata = () => {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            video.play();
+          };
+
+          pose.onResults((results) => {
+            ctx.save();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+
+            if (results.poseLandmarks) {
+              drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, {
+                color: isReference ? "#00FF00" : "#FF6B35",
+                lineWidth: 4,
+              });
+              drawLandmarks(ctx, results.poseLandmarks, {
+                color: isReference ? "#00FF00" : "#FF6B35",
+                lineWidth: 2,
+                radius: 6,
+              });
+
+              poses.push(results.poseLandmarks);
+            }
+
+            ctx.restore();
+          });
+
+          const processFrame = async () => {
+            if (!video.ended) {
+              await pose.send({ image: video });
+              requestAnimationFrame(processFrame);
+            } else {
+              resolve();
+            }
+          };
+
+          video.onplay = () => {
+            processFrame();
+          };
+        });
+      }
+
+      // Normalize pose to be position-independent
+      function normalizePose(pose) {
+        if (!pose) return null;
+
+        // Use hip center as reference point
+        const leftHip = pose[23];
+        const rightHip = pose[24];
+        const hipCenter = {
+          x: (leftHip.x + rightHip.x) / 2,
+          y: (leftHip.y + rightHip.y) / 2,
+          z: (leftHip.z + rightHip.z) / 2,
+        };
+
+        // Calculate scale (shoulder width as reference)
+        const leftShoulder = pose[11];
+        const rightShoulder = pose[12];
+        const scale = Math.sqrt(
+          Math.pow(leftShoulder.x - rightShoulder.x, 2) +
+            Math.pow(leftShoulder.y - rightShoulder.y, 2)
+        );
+
+        // Normalize all points
+        const normalized = pose.map((point) => ({
+          x: (point.x - hipCenter.x) / scale,
+          y: (point.y - hipCenter.y) / scale,
+          z: (point.z - hipCenter.z) / scale,
+          visibility: point.visibility,
+        }));
+
+        return normalized;
+      }
+
+      // Compare poses based on angles (more tolerant)
+      function comparePoses(pose1, pose2) {
+        if (!pose1 || !pose2) return 0;
+
+        // Normalize both poses first
+        const norm1 = normalizePose(pose1);
+        const norm2 = normalizePose(pose2);
+
+        if (!norm1 || !norm2) return 0;
+
+        // Compare key angles instead of absolute positions
+        const angles = [
+          // Arms
+          { ref: [11, 13, 15], name: "left_arm" }, // Left elbow
+          { ref: [12, 14, 16], name: "right_arm" }, // Right elbow
+          { ref: [11, 12, 14], name: "right_shoulder" }, // Right shoulder
+          { ref: [12, 11, 13], name: "left_shoulder" }, // Left shoulder
+          // Legs
+          { ref: [23, 25, 27], name: "left_knee" }, // Left knee
+          { ref: [24, 26, 28], name: "right_knee" }, // Right knee
+          { ref: [11, 23, 25], name: "left_hip" }, // Left hip
+          { ref: [12, 24, 26], name: "right_hip" }, // Right hip
+        ];
+
+        let totalSimilarity = 0;
+        let validAngles = 0;
+
+        for (const angle of angles) {
+          const angle1 = calculateAngle(
+            norm1[angle.ref[0]],
+            norm1[angle.ref[1]],
+            norm1[angle.ref[2]]
+          );
+          const angle2 = calculateAngle(
+            norm2[angle.ref[0]],
+            norm2[angle.ref[1]],
+            norm2[angle.ref[2]]
+          );
+
+          if (!isNaN(angle1) && !isNaN(angle2)) {
+            // Calculate angle difference (0-180 degrees)
+            let diff = Math.abs(angle1 - angle2);
+            if (diff > 180) diff = 360 - diff;
+
+            // Convert difference to similarity (50° tolerance)
+            const similarity = Math.max(0, 100 - (diff / 50) * 100);
+            totalSimilarity += similarity;
+            validAngles++;
+          }
+        }
+
+        return validAngles > 0 ? totalSimilarity / validAngles : 0;
+      }
+
+      // Find incorrect poses
+      function findIncorrectPoses() {
+        const errors = [];
+        const minLength = Math.min(referencePoses.length, userPoses.length);
+
+        for (let i = 0; i < minLength; i++) {
+          const similarity = comparePoses(referencePoses[i], userPoses[i]);
+
+          // Lowered threshold to 55% for more tolerance
+          if (similarity < 55) {
+            const timestamp = (i / 30).toFixed(2); // Assuming 30 fps
+            errors.push({
+              frame: i,
+              timestamp: timestamp,
+              similarity: similarity,
+              description: getErrorDescription(referencePoses[i], userPoses[i]),
+            });
+          }
+        }
+
+        return errors;
+      }
+
+      // Get error description
+      function getErrorDescription(refPose, userPose) {
+        const descriptions = [];
+
+        // Normalize poses first
+        const normRef = normalizePose(refPose);
+        const normUser = normalizePose(userPose);
+
+        if (!normRef || !normUser) return "Pose tidak terdeteksi dengan jelas";
+
+        // Check arms (increased tolerance to 45 degrees)
+        const refLeftArm = calculateAngle(
+          normRef[11],
+          normRef[13],
+          normRef[15]
+        );
+        const userLeftArm = calculateAngle(
+          normUser[11],
+          normUser[13],
+          normUser[15]
+        );
+        if (Math.abs(refLeftArm - userLeftArm) > 45) {
+          descriptions.push("Posisi tangan kiri");
+        }
+
+        const refRightArm = calculateAngle(
+          normRef[12],
+          normRef[14],
+          normRef[16]
+        );
+        const userRightArm = calculateAngle(
+          normUser[12],
+          normUser[14],
+          normUser[16]
+        );
+        if (Math.abs(refRightArm - userRightArm) > 45) {
+          descriptions.push("Posisi tangan kanan");
+        }
+
+        // Check legs (increased tolerance to 45 degrees)
+        const refLeftLeg = calculateAngle(
+          normRef[23],
+          normRef[25],
+          normRef[27]
+        );
+        const userLeftLeg = calculateAngle(
+          normUser[23],
+          normUser[25],
+          normUser[27]
+        );
+        if (Math.abs(refLeftLeg - userLeftLeg) > 45) {
+          descriptions.push("Posisi kaki kiri");
+        }
+
+        const refRightLeg = calculateAngle(
+          normRef[24],
+          normRef[26],
+          normRef[28]
+        );
+        const userRightLeg = calculateAngle(
+          normUser[24],
+          normUser[26],
+          normUser[28]
+        );
+        if (Math.abs(refRightLeg - userRightLeg) > 45) {
+          descriptions.push("Posisi kaki kanan");
+        }
+
+        return descriptions.length > 0
+          ? descriptions.join(", ")
+          : "Gerakan perlu sedikit penyesuaian";
+      }
+
+      // Calculate angle between three points
+      function calculateAngle(a, b, c) {
+        const radians =
+          Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+        let angle = Math.abs((radians * 180.0) / Math.PI);
+        if (angle > 180.0) {
+          angle = 360 - angle;
+        }
+        return angle;
+      }
+
+      // Compare and show results
+      function compareAndShowResults() {
+        const errors = findIncorrectPoses();
+        const minLength = Math.min(referencePoses.length, userPoses.length);
+        const correctCount = minLength - errors.length;
+        const overallAccuracy = ((correctCount / minLength) * 100).toFixed(1);
+
+        // Update score display
+        document.getElementById("overallScore").textContent =
+          overallAccuracy + "%";
+        document.getElementById("overallProgress").style.width =
+          overallAccuracy + "%";
+        document.getElementById("correctPoses").textContent = correctCount;
+        document.getElementById("incorrectPoses").textContent = errors.length;
+
+        // Update score color (more lenient thresholds)
+        const scoreElement = document.getElementById("overallScore");
+        scoreElement.className =
+          "score-value " +
+          (overallAccuracy >= 70
+            ? "good"
+            : overallAccuracy >= 50
+            ? "warning"
+            : "error");
+
+        // Show errors
+        const errorItems = document.getElementById("errorItems");
+        if (errors.length > 0) {
+          errorItems.innerHTML = errors
+            .slice(0, 10)
+            .map(
+              (error) => `
+                    <div class="error-item">
+                        <span class="error-timestamp">${error.timestamp}s</span>
+                        <div class="error-description">
+                            <strong>Akurasi: ${error.similarity.toFixed(
+                              1
+                            )}%</strong><br>
+                            ${error.description}
+                        </div>
+                    </div>
+                `
+            )
+            .join("");
+        } else {
+          errorItems.innerHTML = `
+                    <div style="text-align: center; padding: 20px; color: var(--success);">
+                        <strong>✅ Sempurna! Semua gerakan sudah benar!</strong>
+                    </div>
+                `;
+        }
+
+        // Show results panel
+        resultsPanel.style.display = "block";
+        resultsPanel.scrollIntoView({ behavior: "smooth" });
+      }
+
+      // Update step indicator
+      function updateSteps(currentStep) {
+        for (let i = 1; i <= 3; i++) {
+          const step = document.getElementById(`step${i}`);
+          step.classList.remove("active", "completed");
+
+          if (i < currentStep) {
+            step.classList.add("completed");
+          } else if (i === currentStep) {
+            step.classList.add("active");
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
